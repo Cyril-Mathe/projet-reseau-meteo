@@ -4,6 +4,7 @@
 #include "leds.h"
 #include "button.h"
 #include "portal.h"
+#include "hub_link.h"
 
 const unsigned long WIFI_TIMEOUT_MS = 20000;
 const unsigned long HUB_TIMEOUT_MS = 3000;
@@ -48,6 +49,7 @@ void handleConnectingWifi() {
     Serial.printf("Wi-Fi joined, IP %s\n", WiFi.localIP().toString().c_str());
     if (isHubReachable()) {
       Serial.printf("Hub %s:%u reachable\n", settings.hubHost.c_str(), settings.hubPort);
+      setupHubLink(stationId, settings);
       enterState(StationState::Connected);
     } else {
       Serial.println("Hub unreachable, opening the configuration page");
@@ -74,6 +76,7 @@ void handlePortalState() {
 
 void handleConnected() {
   if (WiFi.status() == WL_CONNECTED) {
+    handleHubLink();
     return;
   }
   if (millis() - lastReconnectMs >= RECONNECT_INTERVAL_MS) {
@@ -81,6 +84,13 @@ void handleConnected() {
     Serial.println("Wi-Fi lost, reconnecting");
     WiFi.reconnect();
   }
+}
+
+void factoryReset() {
+  Serial.println("Factory reset: erasing settings and restarting");
+  announceOfflineAndDisconnect();
+  eraseSettings();
+  ESP.restart();
 }
 
 void setup() {
@@ -100,9 +110,17 @@ void setup() {
 }
 
 void loop() {
-  if (handleButton()) {
+  ButtonEvent buttonEvent = handleButton();
+  if (buttonEvent == ButtonEvent::ShortPress) {
     Serial.println("Short press");
   }
+  if (buttonEvent == ButtonEvent::ResetHold || takeResetOrder()) {
+    factoryReset();
+  }
+  if (takeIdentifyOrder()) {
+    startIdentify();
+  }
+  handleIdentify();
 
   switch (state) {
     case StationState::Portal:

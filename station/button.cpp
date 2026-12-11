@@ -2,7 +2,6 @@
 #include <Arduino.h>
 #include "pins.h"
 #include "leds.h"
-#include "settings.h"
 
 const unsigned long DEBOUNCE_MS = 50;
 const unsigned long SHORT_PRESS_MAX_MS = 1000;
@@ -14,19 +13,13 @@ bool buttonDown = false;
 unsigned long pressStartMs = 0;
 bool waitForRelease = false;
 
-void factoryReset() {
-  Serial.println("Factory reset: erasing settings and restarting");
-  eraseSettings();
-  ESP.restart();
-}
-
 void setupButton() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   // Still held from the reset that just happened: must not start a second one.
   waitForRelease = (digitalRead(BUTTON_PIN) == LOW);
 }
 
-bool handleButton() {
+ButtonEvent handleButton() {
   unsigned long now = millis();
   int reading = digitalRead(BUTTON_PIN);
 
@@ -35,7 +28,7 @@ bool handleButton() {
     lastChangeMs = now;
   }
   if (now - lastChangeMs < DEBOUNCE_MS) {
-    return false;
+    return ButtonEvent::None;
   }
 
   bool pressed = (reading == LOW);
@@ -44,7 +37,7 @@ bool handleButton() {
     if (!pressed) {
       waitForRelease = false;
     }
-    return false;
+    return ButtonEvent::None;
   }
 
   if (pressed && !buttonDown) {
@@ -55,15 +48,15 @@ bool handleButton() {
   if (!pressed && buttonDown) {
     buttonDown = false;
     turnOffAllLeds();
-    return now - pressStartMs < SHORT_PRESS_MAX_MS;
+    return now - pressStartMs < SHORT_PRESS_MAX_MS ? ButtonEvent::ShortPress : ButtonEvent::None;
   }
 
   if (buttonDown) {
     unsigned long heldMs = now - pressStartMs;
     showResetProgress(heldMs * 6 / RESET_HOLD_MS);
     if (heldMs >= RESET_HOLD_MS) {
-      factoryReset();
+      return ButtonEvent::ResetHold;
     }
   }
-  return false;
+  return ButtonEvent::None;
 }

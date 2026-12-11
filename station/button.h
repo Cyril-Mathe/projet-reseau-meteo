@@ -1,5 +1,6 @@
 #pragma once
 
+enum class ButtonEvent { None, ShortPress, ResetHold };
+
 void setupButton();
-// Returns true once for each short press.
-bool handleButton();
+ButtonEvent handleButton();
