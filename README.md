@@ -4,6 +4,16 @@ Station météo sur ESP32 (Freenove ESP32 WROVER) : un capteur DHT22, six LED et
 
 Le sujet prévoit un DHT11. Notre kit fournit un DHT22 (capteur blanc) : le code lit un DHT22, le protocole ne change pas.
 
+## Dossiers
+
+| Dossier | Contenu |
+| --- | --- |
+| `station/` | le firmware de la station (un fichier par rôle : `settings` pour la flash, `portal` pour le formulaire, `hub_link` pour MQTT, `sensor`, `clock`, `leds`, `button`) |
+| `memory/` | essai de l'étape 1 : écrit un texte en flash, redémarre et le relit |
+| `reset/` | essai de l'étape 2 : appui de 5 s avec progression sur les LED |
+| `check/` | essai de l'étape 12 : allume les LED une par une et affiche l'état du bouton |
+| `docs/` | protocole 1.0, fiche station, schémas (Wokwi, 3D), photos du montage |
+
 ## Configurer la station à partir de zéro
 
 1. Téléverser `station/station.ino` (carte `esp32:esp32:esp32wrover`, bibliothèques PubSubClient, ArduinoJson et DHT sensor library d'Adafruit).
