@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schéma de branchement 3D</title>
+<style>
+  :root { --bg:#eef1f5; --ink:#1d2430; --muted:#5b6575; --card:#ffffffee; --line:#d5dbe3; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  #app { position:fixed; inset:0; }
+  #panel { position:fixed; top:12px; left:12px; width:350px; max-height:calc(100% - 24px); overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:0 6px 24px #0001; backdrop-filter:blur(6px); }
+  body.nopanel #panel { display:none; }
+  #panel h1 { font-size:17px; margin:0 0 4px; }
+  #panel .desc { margin:0 0 10px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; color:var(--muted); font-weight:600; border-bottom:1px solid var(--line); padding:4px; }
+  td { padding:4px; border-bottom:1px solid #eef1f4; vertical-align:top; }
+  tr.wire:hover td { background:#f3f6fb; }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:3px; border:1px solid #0003; vertical-align:-2px; }
+  code { font:12px ui-monospace,Consolas,monospace; background:#f1f3f6; padding:0 3px; border-radius:3px; }
+  .note { color:var(--muted); font-size:11.5px; }
+  ul.notes { margin:10px 0 0; padding-left:18px; color:#7a4b00; }
+  ul.notes li { margin:3px 0; }
+  .bar { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+  .floatbar { position:fixed; bottom:12px; left:12px; display:none; }
+  body.nopanel .floatbar { display:flex; }
+  button { font:inherit; font-size:12.5px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button:hover { background:#f3f6fb; }
+  #errors { position:fixed; top:12px; right:12px; max-width:440px; background:#fff0f0; border:1px solid #e5a3a3; color:#8a1c1c; border-radius:10px; padding:10px 14px; display:none; font-size:13px; }
+  #errors ul { margin:4px 0 0; padding-left:18px; }
+  #help { position:fixed; bottom:10px; right:14px; color:var(--muted); font-size:12px; }
+  .lbl-pin { font:600 10.5px ui-monospace,Consolas,monospace; color:#fff; background:#1d2430d0; padding:1px 4px; border-radius:4px; white-space:nowrap; pointer-events:none; }
+  .lbl-all { font:600 9px ui-monospace,Consolas,monospace; color:#fff; background:#4a5568b0; padding:0 3px; border-radius:3px; white-space:nowrap; pointer-events:none; display:none; }
+  .lbl-part { font:600 12px system-ui,sans-serif; color:#1d2430; background:#ffffffe0; border:1px solid #c9d1dc; padding:2px 7px; border-radius:6px; white-space:nowrap; pointer-events:none; }
+  .lbl-bb { font:600 10px ui-monospace,Consolas,monospace; color:#6b7585; pointer-events:none; }
+  .lbl-hole { font:600 10px ui-monospace,Consolas,monospace; color:#1d2430; background:#ffffffd0; border:1px solid #c9d1dc; padding:0 3px; border-radius:3px; pointer-events:none; }
+  body.nolabels .lbl-pin, body.nolabels .lbl-part, body.nolabels .lbl-bb, body.nolabels .lbl-hole { display:none; }
+  body.allpins .lbl-all { display:block; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<aside id="panel">
+  <h1 id="title"></h1>
+  <p class="desc" id="desc"></p>
+  <table>
+    <thead><tr><th></th><th>De</th><th>Vers</th></tr></thead>
+    <tbody id="wires"></tbody>
+  </table>
+  <ul class="notes" id="notes"></ul>
+  <div class="bar">
+    <button data-act="fit">Vue 3D</button>
+    <button data-act="top">Vue de dessus</button>
+    <button data-act="labels">Étiquettes</button>
+    <button data-act="allpins">Toutes les broches</button>
+    <button data-act="png">PNG</button>
+    <button data-act="panel">Masquer</button>
+  </div>
+</aside>
+<div class="floatbar bar"><button data-act="panel">Afficher le panneau</button></div>
+<div id="errors"></div>
+<div id="help">Glisser : tourner · Clic droit : déplacer · Molette : zoom</div>
+
+<script>
+/* ===== SCHEMA : seule partie à remplacer (format : references/format.md du skill) ===== */
+window.SCHEMA = {
+  titre: "Station réseau météo",
+  description: "Freenove ESP32 WROVER, DHT11 (DATA sur GPIO4), 6 LED avec 470 Ω (température : GPIO32, 33, 25 ; humidité : GPIO26, 27, 14), bouton sur GPIO13 vers la masse (INPUT_PULLUP).",
+  pieces: [
+    { id: "esp", type: "board", at: [-120, 0], label: "Freenove ESP32 WROVER",
+      left:  ["5V", "5V.2", "3V3", "3V3.2", "D13", "GND", "D12", "D14", "D27", "D26", "D25", "D33", "D32", "D35", "D34", "VN", "VP", "EN", "3V3.3"],
+      right: ["GND.2", "GND.3", "D15", "D2", "D0", "D4", "GND.4", "D5", "D18", "D19", "GND.5", "D21", "RX", "TX", "D22", "D23", "GND.6", "", ""],
+      rowSpacing: 25.4, w: 30, l: 52, color: "#151515" },
+    { id: "bb", type: "breadboard", size: "full", at: [0, 0] },
+    { id: "r1", type: "resistor", value: "470", at: "bb.c2" },
+    { id: "l1", type: "led", color: "bleu", at: "bb.e6", label: "T bleue" },
+    { id: "r2", type: "resistor", value: "470", at: "bb.c9" },
+    { id: "l2", type: "led", color: "vert", at: "bb.e13", label: "T verte" },
+    { id: "r3", type: "resistor", value: "470", at: "bb.c16" },
+    { id: "l3", type: "led", color: "rouge", at: "bb.e20", label: "T rouge" },
+    { id: "r4", type: "resistor", value: "470", at: "bb.c23" },
+    { id: "l4", type: "led", color: "bleu", at: "bb.e27", label: "H bleue" },
+    { id: "r5", type: "resistor", value: "470", at: "bb.c30" },
+    { id: "l5", type: "led", color: "vert", at: "bb.e34", label: "H verte" },
+    { id: "r6", type: "resistor", value: "470", at: "bb.c37" },
+    { id: "l6", type: "led", color: "rouge", at: "bb.e41", label: "H rouge" },
+    { id: "bp", type: "button", at: "bb.e46", label: "Bouton" },
+    { id: "dht", type: "dht11", at: "bb.f54", label: "DHT11" },
+    { id: "rp", type: "resistor", value: "10k", at: "bb.i51" }
+  ],
+  fils: [
+    { de: "esp.GND.2", vers: "bb.T-1" },
+    { de: "esp.GND.3", vers: "bb.B-1" },
+    { de: "esp.3V3", vers: "bb.B+1" },
+    { de: "esp.D32", vers: "bb.a2", couleur: "bleu", note: "LED température bleue" },
+    { de: "bb.a7", vers: "bb.T-7" },
+    { de: "esp.D33", vers: "bb.a9", couleur: "vert", note: "LED température verte" },
+    { de: "bb.a14", vers: "bb.T-14" },
+    { de: "esp.D25", vers: "bb.a16", couleur: "orange", note: "LED température rouge" },
+    { de: "bb.a21", vers: "bb.T-21" },
+    { de: "esp.D26", vers: "bb.a23", couleur: "cyan", note: "LED humidité bleue" },
+    { de: "bb.a28", vers: "bb.T-28" },
+    { de: "esp.D27", vers: "bb.a30", couleur: "violet", note: "LED humidité verte" },
+    { de: "bb.a35", vers: "bb.T-35" },
+    { de: "esp.D14", vers: "bb.a37", couleur: "rose", note: "LED humidité rouge" },
+    { de: "bb.a42", vers: "bb.T-42" },
+    { de: "esp.D13", vers: "bb.a46", couleur: "blanc", note: "bouton" },
+    { de: "bb.a48", vers: "bb.T-48" },
+    { de: "bb.j54", vers: "bb.B+54", note: "VCC du DHT11" },
+    { de: "esp.D4", vers: "bb.g55", couleur: "jaune", note: "DATA du DHT11" },
+    { de: "bb.j51", vers: "bb.B+51", note: "pull-up DATA vers 3,3 V" },
+    { de: "bb.j57", vers: "bb.B-57", note: "GND du DHT11" }
+  ],
+  notes: [
+    "Carte Freenove ESP32 WROVER : GPIO16 et 17 sont pris par la PSRAM, ils ne sortent pas sur les broches.",
+    "La carte est trop large pour une plaque d'essai : elle reste à côté, reliée par des fils.",
+    "470 Ω : environ 2,8 mA dans une LED rouge. Une LED bleue ou verte peut être très faible : si besoin, passer sa résistance à 100 ou 220 Ω.",
+    "Anode (patte longue) côté résistance, cathode vers le rail −.",
+    "Pas de résistance sur le bouton : INPUT_PULLUP active celle de l'ESP32.",
+    "Pull-up 10 kΩ entre DATA et 3,3 V pour un DHT11 nu 4 pattes ; inutile avec un module DHT11 sur carte (3 broches)."
+  ]
+};
+/* ===== FIN SCHEMA ===== */
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const P = 2.54;                       // pas des broches, en mm (1 unité = 1 mm)
+const S = window.SCHEMA || {};
+const errors = [];
+const err = (m) => { errors.push(m); console.error('[schema] ' + m); };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+/* ---------- scène ---------- */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+Object.assign(labelRenderer.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' });
+app.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef1f5);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 1, 5000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xaab4c2, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ color: 0xe4e8ee, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ---------- aides géométriques ---------- */
+const matCache = {};
+function mat(c, o = {}) { const k = c + JSON.stringify(o); return matCache[k] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, ...o }); }
+const GOLD = () => mat(0xd4af37, { metalness: 0.8, roughness: 0.3 });
+const METAL = () => mat(0xc3c8cf, { metalness: 0.85, roughness: 0.35 });
+function shade(m) { m.castShadow = m.receiveShadow = true; return m; }
+function box(w, h, d, m) { return shade(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)); }
+function cyl(r, h, m, seg = 24) { return shade(new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m)); }
+function put(obj, x, y, z) { obj.position.set(x, y, z); return obj; }
+function segment(a, b, r, m) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const c = cyl(r, len, m, 8);
+  c.position.copy(a).addScaledVector(d, 0.5);
+  c.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+  return c;
+}
+function css(text, cls, pos) {
+  const d = document.createElement('div'); d.className = cls; d.textContent = text;
+  const o = new CSS2DObject(d); o.position.copy(pos); return o;
+}
+
+const COLORS = {
+  rouge: 0xd62828, red: 0xd62828, noir: 0x2b2b2b, black: 0x2b2b2b, jaune: 0xf2c200, yellow: 0xf2c200,
+  vert: 0x2a9d4b, green: 0x2a9d4b, bleu: 0x1f6feb, blue: 0x1f6feb, orange: 0xf77f00, blanc: 0xf2f2f2,
+  white: 0xf2f2f2, violet: 0x8338ec, purple: 0x8338ec, gris: 0x8a8f98, grey: 0x8a8f98, gray: 0x8a8f98,
+  marron: 0x7b4a2a, brown: 0x7b4a2a, rose: 0xf06aa8, pink: 0xf06aa8, cyan: 0x17b8c9
+};
+function color(c, fallback) {
+  if (c == null) return fallback;
+  if (typeof c === 'number') return c;
+  const k = String(c).trim().toLowerCase();
+  if (k in COLORS) return COLORS[k];
+  if (/^#?[0-9a-f]{6}$/.test(k)) return parseInt(k.replace('#', ''), 16);
+  err(`couleur inconnue « ${c} » (utiliser ${Object.keys(COLORS).filter((_, i) => i % 2 === 0).join(', ')} ou #rrggbb)`);
+  return fallback;
+}
+
+/* ---------- pièces ---------- */
+function makePart() { return { group: new THREE.Group(), pins: new Map(), top: 10 }; }
+function addPin(part, name, x, y, z, aliases = []) {
+  let key = name, n = 2;
+  while (part.pins.has(key.toLowerCase())) key = `${name}.${n++}`;
+  const p = { name: key, pos: V(x, y, z) };
+  part.pins.set(key.toLowerCase(), p);
+  for (const a of aliases) { const k = String(a).toLowerCase(); if (!part.pins.has(k)) part.pins.set(k, p); }
+  return p;
+}
+
+// Carte à deux rangées de broches (DevKit, NodeMCU, Nano, carte libre). Haut de la carte = -z.
+function dualRowBoard(o) {
+  const part = makePart();
+  const t = 1.6, n = Math.max(o.left.length, o.right.length);
+  const L = o.l ?? n * P + 10, W = o.w ?? o.rowSpacing + 5;
+  part.group.add(put(box(W, t, L, mat(color(o.color, 0x1b4d2e))), 0, t / 2, 0));
+  const z0 = -(n - 1) / 2 * P + (o.shift ?? 0);
+  [[o.left, -o.rowSpacing / 2], [o.right, o.rowSpacing / 2]].forEach(([list, x]) => list.forEach((name, i) => {
+    if (!name) return;
+    const z = z0 + i * P;
+    part.group.add(put(box(1.8, 0.12, 1.8, GOLD()), x, t + 0.06, z));
+    part.group.add(put(box(0.9, 0.14, 0.9, mat(0x222222)), x, t + 0.07, z));
+    addPin(part, name, x, t + 0.12, z, o.alias ? o.alias(name) : []);
+  }));
+  o.decorate?.(part.group, { W, L, t });
+  part.top = t + 6;
+  return part;
+}
+
+const esp32Alias = (n) => {
+  const m = n.match(/^D(\d+)$/); if (m) return [`GPIO${m[1]}`, m[1], `IO${m[1]}`];
+  return ({ TX0: ['GPIO1', '1', 'TX'], RX0: ['GPIO3', '3', 'RX'], TX2: ['GPIO17', '17', 'D17'], RX2: ['GPIO16', '16', 'D16'],
+            VP: ['GPIO36', '36', 'D36'], VN: ['GPIO39', '39', 'D39'], '3V3': ['3.3V', 'VCC'], VIN: ['5V'] })[n] || [];
+};
+const nodemcuGpio = { D0: 16, D1: 5, D2: 4, D3: 0, D4: 2, D5: 14, D6: 12, D7: 13, D8: 15, RX: 3, TX: 1 };
+const nodemcuAlias = (n) => n in nodemcuGpio ? [`GPIO${nodemcuGpio[n]}`, String(nodemcuGpio[n])] : (n === 'VIN' ? ['5V'] : []);
+const avrAlias = (n) => {
+  const m = n.match(/^D(\d+)$/); if (m) return [m[1]].concat(n === 'D0' ? ['RX'] : n === 'D1' ? ['TX'] : []);
+  return ({ RX0: ['D0', '0', 'RX'], TX1: ['D1', '1', 'TX'], RESET: ['RST'], '3V3': ['3.3V'] })[n] || [];
+};
+
+function esp32Devkit(o) {
+  return dualRowBoard({
+    color: o.color ?? 0x1c1f24, rowSpacing: 25.4, w: 28.3, l: 51.5, alias: esp32Alias,
+    left: ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'],
+    right: ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'TX2', 'RX2', 'D4', 'D2', 'D15', 'GND', '3V3'],
+    decorate(g, { L, t }) {
+      const zt = -L / 2;
+      g.add(put(box(18, 0.8, 25.5, mat(0x23272e)), 0, t + 0.4, zt + 13));
+      g.add(put(box(16, 3, 17.5, METAL()), 0, t + 0.8 + 1.5, zt + 16.5));
+      for (let i = 0; i < 4; i++) g.add(put(box(13, 0.05, 0.5, GOLD()), 0, t + 0.83, zt + 1.5 + i * 1.3));
+      g.add(put(box(7.5, 2.6, 5.5, METAL()), 0, t + 1.3, L / 2 - 2.6));
+      for (const x of [-7.5, 7.5]) {
+        g.add(put(box(3.6, 1.4, 3, mat(0xdedede)), x, t + 0.7, L / 2 - 4.5));
+        g.add(put(cyl(0.9, 0.8, mat(0x222222)), x, t + 1.8, L / 2 - 4.5));
+      }
+      g.add(put(box(3.2, 1.4, 6, mat(0x111111)), 0, t + 0.7, L / 2 - 11));
+    }
+  });
+}
+function nodemcu(o) {
+  return dualRowBoard({
+    color: o.color ?? 0x23262b, rowSpacing: 22.86, w: 31, l: 58, alias: nodemcuAlias, shift: 2,
+    left: ['A0', 'RSV', 'RSV', 'SD3', 'SD2', 'SD1', 'CMD', 'SD0', 'CLK', 'GND', '3V3', 'EN', 'RST', 'GND', 'VIN'],
+    right: ['D0', 'D1', 'D2', 'D3', 'D4', '3V3', 'GND', 'D5', 'D6', 'D7', 'D8', 'RX', 'TX', 'GND', '3V3'],
+    decorate(g, { L, t }) {
+      const zt = -L / 2;
+      g.add(put(box(16, 0.8, 24, mat(0x1d3f8f)), 0, t + 0.4, zt + 12.5));
+      g.add(put(box(12, 2.4, 15, METAL()), 0, t + 0.8 + 1.2, zt + 15.5));
+      g.add(put(box(7.5, 2.6, 5.5, METAL()), 0, t + 1.3, L / 2 - 2.6));
+    }
+  });
+}
+function arduinoNano(o) {
+  return dualRowBoard({
+    color: o.color ?? 0x1f4fa8, rowSpacing: 15.24, w: 18, l: 43.2, alias: avrAlias,
+    left: ['D13', '3V3', 'AREF', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', '5V', 'RST', 'GND', 'VIN'],
+    right: ['D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'GND', 'RST', 'RX0', 'TX1'],
+    decorate(g, { L, t }) {
+      g.add(put(box(7.5, 3.5, 9, METAL()), 0, t + 1.75, -L / 2 + 3.5));
+      const chip = put(box(7, 1, 7, mat(0x151515)), 0, t + 0.5, 2); chip.rotation.y = Math.PI / 4; g.add(chip);
+      g.add(put(box(3, 1.2, 3, mat(0xeeeeee)), 0, t + 0.6, 12));
+    }
+  });
+}
+function customBoard(o) {
+  if (!Array.isArray(o.left) || !Array.isArray(o.right)) { err(`« ${o.id} » (board) : il faut left: [...] et right: [...]`); o.left ||= []; o.right ||= []; }
+  return dualRowBoard({ ...o, rowSpacing: o.rowSpacing ?? 22.86 });
+}
+
+function arduinoUno(o) {
+  const part = makePart();
+  const t = 1.6, W = 68.6, L = 53.3, H = 8.5;
+  const g = part.group;
+  g.add(put(box(W, t, L, mat(color(o.color, 0x0e6f8e))), 0, t / 2, 0));
+  const header = (names, xs, z) => {
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    g.add(put(box(hi - lo + P, H, 2.54, mat(0x161616)), (lo + hi) / 2, t + H / 2, z));
+    names.forEach((nm, i) => {
+      g.add(put(box(1, 0.1, 1, mat(0x000000)), xs[i], t + H + 0.05, z));
+      addPin(part, nm, xs[i], t + H, z, avrAlias(nm));
+    });
+  };
+  const zT = -L / 2 + 2.5, zB = L / 2 - 2.5;
+  const d1 = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'];
+  header(d1, d1.map((_, i) => 31.74 - i * P), zT);
+  const x8 = 31.74 - 7 * P - 4.064;
+  const d2 = ['D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'GND', 'AREF', 'SDA', 'SCL'];
+  header(d2, d2.map((_, i) => x8 - i * P), zT);
+  const pw = ['NC', 'IOREF', 'RESET', '3V3', '5V', 'GND', 'GND', 'VIN'];
+  header(pw, pw.map((_, i) => -6.36 + i * P), zB);
+  const an = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+  header(an, an.map((_, i) => 16.5 + i * P), zB);
+  g.add(put(box(16, 11, 12, METAL()), -W / 2 + 4, t + 5.5, -L / 2 + 12.5));
+  g.add(put(box(14, 11, 9, mat(0x111111)), -W / 2 + 5, t + 5.5, L / 2 - 10));
+  g.add(put(box(36, 2, 8.5, mat(0x222222)), 13, t + 1, 10));
+  g.add(put(box(35, 3.2, 7.4, mat(0x151515)), 13, t + 2 + 1.6, 10));
+  g.add(put(box(6, 1.5, 6, mat(0xd8d8d8)), -W / 2 + 12, t + 0.75, -L / 2 + 5));
+  part.top = t + H + 3;
+  return part;
+}
+
+function breadboard(o) {
+  const part = makePart(); part.isBreadboard = true;
+  const cols = o.cols ?? (o.size === 'full' || o.taille === 'grande' ? 63 : 30);
+  const H = 8.5, W = cols * P + 8, D = 21.6 * P;
+  const g = part.group;
+  g.add(put(box(W, H, D, mat(0xf4f4f0, { roughness: 0.8 })), 0, H / 2, 0));
+  g.add(put(box(W - 4, 0.2, 2.2, mat(0xd9d9d2)), 0, H + 0.02, 0));
+  const xs = (c) => (c - 1 - (cols - 1) / 2) * P;
+  const rowZ = {};
+  'abcde'.split('').forEach((r, i) => rowZ[r] = -(1.5 + (4 - i)) * P);
+  'fghij'.split('').forEach((r, i) => rowZ[r] = (1.5 + i) * P);
+  const rails = { 'T+': -9 * P, 'T-': -8 * P, 'B-': 8 * P, 'B+': 9 * P };
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), mat(0x2a2a2a), cols * 14);
+  const m4 = new THREE.Matrix4(); let k = 0;
+  for (let c = 1; c <= cols; c++) {
+    for (const r of 'abcdefghij') { inst.setMatrixAt(k++, m4.makeTranslation(xs(c), H + 0.06, rowZ[r])); addPin(part, r + c, xs(c), H, rowZ[r]); }
+    for (const [rn, z] of Object.entries(rails)) { inst.setMatrixAt(k++, m4.makeTranslation(xs(c), H + 0.06, z)); addPin(part, rn + c, xs(c), H, z); }
+  }
+  g.add(inst);
+  for (const [rn, z] of Object.entries(rails)) {
+    const plus = rn.endsWith('+'), outer = (rn === 'T+' || rn === 'B+');
+    const dz = (rn[0] === 'T' ? -1 : 1) * (outer ? 1.6 : -1.6);
+    g.add(put(box(W - 8, 0.1, 0.5, mat(plus ? 0xd62828 : 0x1f6feb)), 0, H + 0.05, z + dz));
+    g.add(css(rn[1], 'lbl-bb', V(xs(1) - 3.2, H + 0.5, z)));
+  }
+  for (const r of 'abcdefghij') g.add(css(r, 'lbl-bb', V(xs(1) - 3.2, H + 0.5, rowZ[r])));
+  for (let c = 1; c <= cols; c++) if (c === 1 || c % 5 === 0) {
+    g.add(css(String(c), 'lbl-bb', V(xs(c), H + 0.5, rowZ.a - 1.9)));
+    g.add(css(String(c), 'lbl-bb', V(xs(c), H + 0.5, rowZ.j + 1.9)));
+  }
+  part.surface = H; part.top = H + 2; part.cols = cols;
+  return part;
+}
+
+/* composants : broches alignées sur +x au pas de 2,54 mm, base à y = 0 */
+function legs(g, xs, h, r = 0.25) { for (const x of xs) g.add(segment(V(x, 0, 0), V(x, h, 0), r, METAL())); }
+
+function led(o) {
+  const part = makePart(), g = part.group;
+  const c = color(o.color ?? o.couleur ?? 'rouge', 0xd62828);
+  addPin(part, 'A', 0, 0, 0, ['anode', '+']); addPin(part, 'K', P, 0, 0, ['cathode', '-', 'C']);
+  const lh = 5; legs(g, [0, P], lh);
+  const off = o.on === false || o.allumee === false;
+  const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: off ? 0.05 : 0.55, transparent: true, opacity: 0.88, roughness: 0.2 });
+  g.add(put(cyl(2.9, 1, m), P / 2, lh + 0.5, 0));
+  g.add(put(cyl(2.5, 4.3, m), P / 2, lh + 1 + 2.15, 0));
+  g.add(put(shade(new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m)), P / 2, lh + 5.3, 0));
+  part.top = lh + 9;
+  return part;
+}
+
+function parseOhms(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v).trim().toLowerCase().replace(',', '.').replace(/\s*(ω|ohms?)$/, '');
+  let m = s.match(/^(\d+)([rkm])(\d+)$/); if (m) s = `${m[1]}.${m[3]}${m[2] === 'r' ? '' : m[2]}`;
+  m = s.match(/^(\d*\.?\d+)\s*([km]?)$/); if (!m) return null;
+  return parseFloat(m[1]) * ({ '': 1, k: 1e3, m: 1e6 })[m[2]];
+}
+function resistorBands(v) {
+  const BC = [0x111111, 0x7b4a2a, 0xd62828, 0xf77f00, 0xf2c200, 0x2a9d4b, 0x1f6feb, 0x8338ec, 0x8a8f98, 0xf2f2f2];
+  const ohms = parseOhms(v); if (!ohms || ohms < 1) return null;
+  let e = Math.floor(Math.log10(ohms)) - 1, d = Math.round(ohms / 10 ** e);
+  if (d >= 100) { d = Math.round(d / 10); e++; }
+  return [BC[Math.floor(d / 10)], BC[d % 10], e >= 0 ? BC[e] : 0xc9a227];
+}
+function resistor(o) {
+  const part = makePart(), g = part.group;
+  const span = o.span ?? o.ecart ?? 4, h = 3, x2 = span * P;
+  addPin(part, '1', 0, 0, 0); addPin(part, '2', x2, 0, 0);
+  legs(g, [0, x2], h);
+  g.add(segment(V(0, h, 0), V(x2, h, 0), 0.25, METAL()));
+  const body = put(cyl(1.25, 6.3, mat(0xd8c39a)), x2 / 2, h, 0); body.rotation.z = Math.PI / 2; g.add(body);
+  const value = o.value ?? o.valeur;
+  const bands = value != null ? resistorBands(value) : null;
+  if (value != null && !bands) err(`« ${o.id} » : valeur de résistance illisible « ${value} » (ex. 220, 4.7k, 4k7, 1M)`);
+  (bands || []).concat([0xc9a227]).forEach((bc, i) => {
+    const b = put(cyl(1.32, 0.55, mat(bc)), x2 / 2 - 2.1 + i * 1.05 + (i === 3 ? 0.9 : 0), h, 0); b.rotation.z = Math.PI / 2; g.add(b);
+  });
+  part.top = h + 4;
+  part.defaultLabel = value != null ? `${o.id} · ${value} Ω` : o.id;
+  return part;
+}
+function button(o) {
+  const part = makePart(), g = part.group;
+  addPin(part, '1', 0, 0, 0); addPin(part, '2', 2 * P, 0, 0);
+  legs(g, [0, 2 * P], 1);
+  g.add(put(box(6, 3.4, 6, mat(0x2a2a2a)), P, 1 + 1.7, 0));
+  g.add(put(cyl(1.8, 1.6, mat(color(o.color ?? o.couleur, 0x3a3a3a))), P, 4.4 + 0.8, 0));
+  part.top = 8;
+  return part;
+}
+function potentiometer(o) {
+  const part = makePart(), g = part.group;
+  addPin(part, '1', 0, 0, 0, ['gnd']); addPin(part, 'W', P, 0, 0, ['wiper', 'sig', 'curseur', 'out']); addPin(part, '2', 2 * P, 0, 0, ['vcc']);
+  legs(g, [0, P, 2 * P], 1.5);
+  g.add(put(box(9.6, 5, 10, mat(0x2b6cb0)), P, 1.5 + 2.5, -2.5));
+  g.add(put(cyl(3, 6, mat(0xe8e8e8)), P, 6.5 + 3, -2.5));
+  part.top = 15;
+  return part;
+}
+function buzzer(o) {
+  const part = makePart(), g = part.group;
+  addPin(part, '+', 0, 0, 0, ['vcc', 'sig']); addPin(part, '-', 3 * P, 0, 0, ['gnd']);
+  legs(g, [0, 3 * P], 1);
+  g.add(put(cyl(6, 7.5, mat(0x1a1a1a)), 1.5 * P, 1 + 3.75, 0));
+  g.add(put(cyl(1, 0.2, mat(0x000000)), 1.5 * P, 8.6, 0));
+  part.top = 12;
+  return part;
+}
+function ldr(o) {
+  const part = makePart(), g = part.group;
+  addPin(part, '1', 0, 0, 0); addPin(part, '2', P, 0, 0);
+  legs(g, [0, P], 6, 0.22);
+  const d = put(cyl(2.6, 1.6, mat(0xd9822b)), P / 2, 6 + 2.6, 0); d.rotation.x = Math.PI / 2; g.add(d);
+  part.top = 12;
+  return part;
+}
+// module debout (capteur planté verticalement dans la plaque, face vers +z)
+function standing(part, names, aliases, { w, h, th = 1.6, c, base = 2.5 }) {
+  const g = part.group, n = names.length, cx = (n - 1) * P / 2;
+  names.forEach((nm, i) => addPin(part, nm, i * P, 0, 0, aliases[nm] || []));
+  legs(g, names.map((_, i) => i * P), base);
+  g.add(put(box(n * P, 2.5, 2.5, mat(0x161616)), cx, base - 1.25, 0));
+  g.add(put(box(w, h, th, mat(c)), cx, base + h / 2, 0));
+  part.top = base + h + 2;
+  return { cx, y0: base, zf: th / 2 };
+}
+// face avant vers +z (vers la caméra) ; flip: true la tourne vers -z sans changer l'ordre des broches
+const facing = (o) => (o.flip || o.dos ? -1 : 1);
+function dht(o, big) {
+  const part = makePart(), g = part.group, s = facing(o);
+  const [w, h, d, c] = big ? [15.1, 25, 7.7, 0xf4f4f4] : [12, 15.5, 5.5, 0x2f7fd8];
+  const { cx, y0 } = standing(part, ['VCC', 'DATA', 'NC', 'GND'], { VCC: ['+', 'vdd', '3v3', '5v'], DATA: ['out', 'sig', 's', 'signal', 'sda'], GND: ['-'] }, { w, h, th: d, c });
+  for (let i = 0; i < 5; i++) g.add(put(box(w - 3, 0.9, 0.3, mat(0x9aa3ad)), cx, y0 + h * 0.3 + i * h * 0.13, s * (d / 2 + 0.1)));
+  return part;
+}
+function hcsr04(o) {
+  const part = makePart(), g = part.group, s = facing(o);
+  const { cx, y0, zf } = standing(part, ['VCC', 'TRIG', 'ECHO', 'GND'], { VCC: ['+', '5v'], GND: ['-'] }, { w: 45, h: 20, c: 0x1f5fbf });
+  for (const dx of [-13, 13]) {
+    const t = put(cyl(8, 12, METAL()), cx + dx, y0 + 10, s * (zf + 6)); t.rotation.x = Math.PI / 2; g.add(t);
+    const f = put(cyl(6.8, 0.3, mat(0x2a2a2a)), cx + dx, y0 + 10, s * (zf + 12.1)); f.rotation.x = Math.PI / 2; g.add(f);
+  }
+  part.top = y0 + 22;
+  return part;
+}
+function oled(o) {
+  const part = makePart(), g = part.group, s = facing(o);
+  const { cx, y0, zf } = standing(part, ['GND', 'VCC', 'SCL', 'SDA'], { VCC: ['+', '3v3', 'vdd'], GND: ['-'], SCL: ['sck', 'clk'], SDA: ['data'] }, { w: 27, h: 27, c: 0x1b3a8a });
+  g.add(put(box(25, 15, 0.8, mat(0x050505, { roughness: 0.15 })), cx, y0 + 15, s * (zf + 0.4)));
+  const glow = mat(0x7fd8ff, { emissive: 0x3fb0ff, emissiveIntensity: 0.8 });
+  [[18, 19], [12, 15.5], [15, 12]].forEach(([w, y]) => g.add(put(box(w, 1.2, 0.1, glow), cx - (20 - w) / 2, y0 + y, s * (zf + 0.85))));
+  return part;
+}
+function pir(o) {
+  const part = makePart(), g = part.group;
+  ['VCC', 'OUT', 'GND'].forEach((nm, i) => addPin(part, nm, i * P, 0, 0, ({ VCC: ['+', '5v'], OUT: ['sig', 'data', 's'], GND: ['-'] })[nm]));
+  legs(g, [0, P, 2 * P], 3);
+  g.add(put(box(3 * P, 2.5, 2.5, mat(0x161616)), P, 1.25, 0));
+  g.add(put(box(32, 1.6, 24, mat(0x2a7d3a)), P, 3.8, -11));
+  g.add(put(shade(new THREE.Mesh(new THREE.SphereGeometry(11.5, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf5f5f0, { transparent: true, opacity: 0.92 }))), P, 4.6, -11));
+  part.top = 18;
+  return part;
+}
+function relay(o) {
+  const part = makePart(), g = part.group;
+  ['VCC', 'GND', 'IN'].forEach((nm, i) => addPin(part, nm, i * P, 0, 0, ({ VCC: ['+', 'dc+', '5v'], GND: ['-', 'dc-'], IN: ['s', 'sig', 'signal'] })[nm]));
+  legs(g, [0, P, 2 * P], 3);
+  g.add(put(box(3 * P, 2.5, 2.5, mat(0x161616)), P, 1.25, 0));
+  g.add(put(box(50, 1.6, 26, mat(0x1f5fbf)), 21, 3.8, -13));
+  g.add(put(box(19, 15.5, 15, mat(0x2a6fd8)), 24, 4.6 + 7.75, -13));
+  g.add(put(box(10, 10, 16, mat(0x2b5fbf)), 41, 4.6 + 5, -13));
+  ['NO', 'COM', 'NC'].forEach((nm, i) => {
+    const z = -18.3 + i * 5.3;
+    g.add(put(cyl(1.6, 0.6, METAL()), 41, 14.9, z));
+    addPin(part, nm, 41, 15.2, z);
+  });
+  g.add(put(box(1.6, 1, 3, mat(0xd62828, { emissive: 0xd62828, emissiveIntensity: 0.5 })), 8, 5, -4));
+  part.top = 22;
+  return part;
+}
+function servo(o) {
+  const part = makePart(), g = part.group;
+  const names = ['GND', 'VCC', 'SIG'], cols = [0x7b4a2a, 0xd62828, 0xf77f00];
+  names.forEach((nm, i) => addPin(part, nm, i * P, 1.3, 0, ({ GND: ['-', 'marron', 'brown'], VCC: ['+', '5v', 'rouge', 'red'], SIG: ['pwm', 's', 'signal', 'orange'] })[nm]));
+  g.add(put(box(3 * P, 2.6, 14, mat(0x161616)), P, 1.3, -7));
+  names.forEach((_, i) => {
+    const c = new THREE.CatmullRomCurve3([V(i * P, 1.3, -14), V(i * P, 2, -26), V(P + (i - 1) * 1.2, 8, -40)]);
+    g.add(shade(new THREE.Mesh(new THREE.TubeGeometry(c, 24, 0.5, 6), mat(cols[i]))));
+  });
+  g.add(put(box(23, 22.5, 12.2, mat(0x2e6fd6, { transparent: true, opacity: 0.9 })), P, 11.25, -50));
+  g.add(put(box(32, 2.5, 12.2, mat(0x2e6fd6)), P, 16, -50));
+  g.add(put(cyl(2.4, 4, mat(0xf2f2f2)), P + 5.5, 24.5, -50));
+  g.add(put(box(4, 1.5, 18, mat(0xf2f2f2)), P + 5.5, 27, -50));
+  part.top = 32;
+  return part;
+}
+function genericModule(o) {
+  const part = makePart(), g = part.group;
+  const names = o.pins ?? o.broches ?? [];
+  if (!names.length) err(`« ${o.id} » (module) : il faut pins: ["VCC", "GND", ...]`);
+  const n = Math.max(names.length, 1), c = color(o.color ?? o.couleur, 0x1f5fbf);
+  if (o.stand ?? o.debout) {
+    standing(part, names, {}, { w: o.w ?? n * P + 8, h: o.h ?? 20, c });
+  } else {
+    names.forEach((nm, i) => addPin(part, nm, i * P, 0, 0));
+    legs(g, names.map((_, i) => i * P), 3);
+    g.add(put(box(n * P, 2.5, 2.5, mat(0x161616)), (n - 1) * P / 2, 1.25, 0));
+    const w = o.w ?? n * P + 8, l = o.l ?? 20;
+    g.add(put(box(w, 1.6, l, mat(c)), (n - 1) * P / 2, 3.8, -l / 2 + 1.5));
+    part.top = 8;
+  }
+  return part;
+}
+
+const CATALOG = {
+  'esp32-devkit': esp32Devkit, esp32: esp32Devkit,
+  'esp8266-nodemcu': nodemcu, nodemcu, esp8266: nodemcu,
+  'arduino-uno': arduinoUno, uno: arduinoUno,
+  'arduino-nano': arduinoNano, nano: arduinoNano,
+  board: customBoard, carte: customBoard,
+  breadboard, plaque: breadboard,
+  led, resistor, resistance: resistor, button, bouton: button,
+  potentiometer, potentiometre: potentiometer, buzzer, ldr, photoresistance: ldr,
+  dht22: (o) => dht(o, true), dht11: (o) => dht(o, false),
+  'hc-sr04': hcsr04, hcsr04, oled, ssd1306: oled, pir, 'hc-sr501': pir,
+  relay, relais: relay, servo, sg90: servo, module: genericModule
+};
+
+/* ---------- construction ---------- */
+const parts = new Map();
+const specs = S.pieces ?? S.parts ?? [];
+specs.forEach((o, i) => {
+  const type = String(o.type ?? '').toLowerCase();
+  o.id ??= `${type || 'piece'}${i + 1}`;
+  const build = CATALOG[type];
+  if (!build) { err(`« ${o.id} » : type inconnu « ${o.type} ». Types : ${Object.keys(CATALOG).join(', ')}`); return; }
+  if (parts.has(o.id)) { err(`id en double « ${o.id} »`); return; }
+  const part = build(o);
+  part.type = type; part.spec = o; part.id = o.id;
+  parts.set(o.id, part);
+});
+
+function resolvePin(ref) {
+  const s = String(ref ?? ''), i = s.indexOf('.');
+  if (i < 0) { err(`« ${s} » : écrire id.broche (ex. esp.D4, bb.a12)`); return null; }
+  const id = s.slice(0, i), pin = s.slice(i + 1);
+  const part = parts.get(id);
+  if (!part) { err(`pièce inconnue « ${id} » dans « ${s} »`); return null; }
+  let p = part.pins.get(pin.toLowerCase());
+  if (!p && part.isBreadboard && /^[tb][+-]$/i.test(pin)) p = part.pins.get(pin.toLowerCase() + '1');
+  if (!p) {
+    const known = part.isBreadboard
+      ? `trous a1…j${part.cols}, rails T+1…T+${part.cols}, T-1…, B-1…, B+1…`
+      : [...new Set([...part.pins.values()].map((q) => q.name))].join(', ');
+    err(`broche « ${pin} » inconnue sur « ${id} » (${part.type}). Broches : ${known}`);
+    return null;
+  }
+  part.group.updateMatrixWorld(true);
+  return { part, pin: p, world: part.group.localToWorld(p.pos.clone()) };
+}
+
+// placement : d'abord les pièces posées en [x, z], puis celles plantées dans un trou ("bb.e12")
+const bbox = new THREE.Box3();
+const ordered = [...parts.values()].sort((a, b) => (typeof a.spec.at === 'string') - (typeof b.spec.at === 'string'));
+let autoX = null;
+for (const part of ordered) {
+  const o = part.spec, g = part.group, at = o.at ?? o.pos;
+  g.rotation.y = -(o.rot ?? 0) * Math.PI / 180;
+  if (typeof at === 'string') {
+    const h = resolvePin(at);
+    if (h) g.position.copy(h.world);
+  } else if (Array.isArray(at)) {
+    g.position.set(at[0], o.y ?? 0, at[1]);
+  } else {
+    if (autoX === null) { const b = new THREE.Box3(); for (const q of parts.values()) if (q.group.parent) b.expandByObject(q.group); autoX = b.isEmpty() ? 0 : b.max.x + 20; }
+    const w = new THREE.Box3().setFromObject(g).getSize(V(0, 0, 0)).x;
+    g.position.set(autoX + w / 2, 0, 0); autoX += w + 20;
+  }
+  scene.add(g);
+  g.updateMatrixWorld(true);
+}
+for (const part of parts.values()) {
+  const b = new THREE.Box3().setFromObject(part.group);
+  bbox.union(b);
+  const name = part.spec.label ?? part.spec.nom ?? part.defaultLabel ?? (part.isBreadboard ? null : part.id);
+  if (name) scene.add(css(name, 'lbl-part', V((b.min.x + b.max.x) / 2, b.max.y + 5, b.min.z + Math.min(4, (b.max.z - b.min.z) / 2))));
+  if (!part.isBreadboard) for (const p of new Set(part.pins.values()))
+    scene.add(css(p.name, 'lbl-all', part.group.localToWorld(p.pos.clone()).add(V(0, 2.5, 0))));
+}
+
+/* ---------- fils ---------- */
+const PALETTE = ['jaune', 'vert', 'bleu', 'orange', 'violet', 'blanc', 'cyan', 'rose'].map((k) => COLORS[k]);
+let pal = 0;
+const isGnd = (n) => /^(gnd|t-|b-|-$|vss|dc-)/i.test(n);
+const isPwr = (n) => /^(3v3|5v|vin|vcc|vdd|v\+|\+$|t\+|b\+|dc\+|ioref)/i.test(n);
+function defaultWireColor(a, b) {
+  if (isGnd(a) || isGnd(b)) return COLORS.noir;
+  if (isPwr(a) || isPwr(b)) return COLORS.rouge;
+  return PALETTE[pal++ % PALETTE.length];
+}
+const wires = [];
+const labelled = new Set();
+(S.fils ?? S.wires ?? []).forEach((w, i) => {
+  const from = w.de ?? w.from, to = w.vers ?? w.to;
+  const A = resolvePin(from), B = resolvePin(to);
+  if (!A || !B) return;
+  const c = color(w.couleur ?? w.color, null) ?? defaultWireColor(A.pin.name, B.pin.name);
+  const material = new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, transparent: true, opacity: 1 });
+  const g = new THREE.Group(), sl = 5.5;
+  for (const E of [A, B]) {
+    g.add(segment(E.world, E.world.clone().add(V(0, 1.2, 0)), 0.35, METAL()));
+    g.add(put(box(2.3, sl, 2.3, mat(0x1c1c1c)), E.world.x, E.world.y + 1.2 + sl / 2, E.world.z));
+    const key = `${E.part.id}.${E.pin.name}`;
+    if (!labelled.has(key)) {
+      labelled.add(key);
+      scene.add(css(E.part.isBreadboard ? E.pin.name : E.pin.name, E.part.isBreadboard ? 'lbl-hole' : 'lbl-pin', E.world.clone().add(V(0, 1.2 + sl + 2.5, 0))));
+    }
+  }
+  const a = A.world.clone().add(V(0, 1.2 + sl, 0)), b = B.world.clone().add(V(0, 1.2 + sl, 0));
+  const h = w.hauteur ?? w.h ?? (8 + a.distanceTo(b) * 0.3 + (i % 4) * 2.5);
+  let curve;
+  if (Array.isArray(w.via) && w.via.length) {
+    const top = Math.max(a.y, b.y) + h;
+    curve = new THREE.CatmullRomCurve3([a, a.clone().add(V(0, h * 0.5, 0)), ...w.via.map(([x, z]) => V(x, top, z)), b.clone().add(V(0, h * 0.5, 0)), b]);
+  } else {
+    curve = new THREE.CubicBezierCurve3(a, a.clone().add(V(0, h, 0)), b.clone().add(V(0, h, 0)), b);
+  }
+  g.add(shade(new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 0.6, 8, false), material)));
+  scene.add(g);
+  bbox.expandByObject(g);
+  wires.push({ w, A, B, c, material, from, to });
+});
+
+/* ---------- panneau ---------- */
+document.getElementById('title').textContent = S.titre ?? S.title ?? 'Schéma de branchement';
+document.title = (S.titre ?? S.title ?? 'Schéma') + ' · 3D';
+document.getElementById('desc').textContent = S.description ?? '';
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const tbody = document.getElementById('wires');
+wires.forEach((x) => {
+  const tr = document.createElement('tr'); tr.className = 'wire';
+  const note = x.w.note ? `<div class="note">${String(x.w.note).replace(/</g, '&lt;')}</div>` : '';
+  tr.innerHTML = `<td><span class="sw" style="background:${hex(x.c)}"></span></td><td><code>${x.from}</code></td><td><code>${x.to}</code>${note}</td>`;
+  tr.onmouseenter = () => wires.forEach((y) => { y.material.opacity = y === x ? 1 : 0.18; y.material.emissive.setHex(y === x ? y.c : 0); y.material.emissiveIntensity = 0.5; });
+  tr.onmouseleave = () => wires.forEach((y) => { y.material.opacity = 1; y.material.emissive.setHex(0); });
+  tbody.appendChild(tr);
+});
+const notesEl = document.getElementById('notes');
+for (const n of S.notes ?? []) { const li = document.createElement('li'); li.textContent = n; notesEl.appendChild(li); }
+
+/* ---------- caméra ---------- */
+let center = V(0, 0, 0), radius = 80;
+if (!bbox.isEmpty()) { center = bbox.getCenter(V(0, 0, 0)); const s = bbox.getSize(V(0, 0, 0)); radius = Math.max(s.x, s.z, 40) * 0.62; }
+function viewOffset() {
+  const off = !document.body.classList.contains('nopanel') && innerWidth >= 760 ? -187 : 0;
+  camera.setViewOffset(innerWidth, innerHeight, off, 0, innerWidth, innerHeight);
+}
+function fit(top = false) {
+  controls.target.copy(center);
+  const d = radius / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (innerWidth < innerHeight ? 1.5 : 0.85);
+  if (top) camera.position.set(center.x, center.y + d * 1.05, center.z + 0.01);
+  else camera.position.set(center.x + d * 0.12, center.y + d * 0.78, center.z + d * 0.68);
+  camera.near = Math.max(0.5, d / 200); camera.far = d * 20;
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+sun.position.set(center.x - radius, center.y + radius * 3, center.z + radius * 1.5);
+sun.target.position.copy(center);
+Object.assign(sun.shadow.camera, { left: -radius * 1.6, right: radius * 1.6, top: radius * 1.6, bottom: -radius * 1.6, far: radius * 8 });
+sun.shadow.camera.updateProjectionMatrix();
+if (innerWidth < 760) document.body.classList.add('nopanel');
+viewOffset();
+fit();
+
+/* ---------- boutons ---------- */
+document.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
+  const a = b.dataset.act;
+  if (a === 'fit') fit();
+  if (a === 'top') fit(true);
+  if (a === 'labels') document.body.classList.toggle('nolabels');
+  if (a === 'allpins') document.body.classList.toggle('allpins');
+  if (a === 'panel') { document.body.classList.toggle('nopanel'); viewOffset(); camera.updateProjectionMatrix(); }
+  if (a === 'png') {
+    renderer.render(scene, camera);
+    const l = document.createElement('a');
+    l.download = (S.titre ?? 'schema').replace(/[^\w-]+/g, '_') + '.png';
+    l.href = renderer.domElement.toDataURL('image/png'); l.click();
+  }
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+  viewOffset(); camera.updateProjectionMatrix();
+});
+
+/* ---------- erreurs et rendu ---------- */
+if (errors.length) {
+  const e = document.getElementById('errors');
+  e.style.display = 'block';
+  e.innerHTML = '<b>Schéma incomplet</b><ul>' + errors.map((m) => `<li>${m.replace(/</g, '&lt;')}</li>`).join('') + '</ul>';
+}
+window.__SCHEMA_ERRORS__ = errors;
+(function loop() { controls.update(); renderer.render(scene, camera); labelRenderer.render(scene, camera); requestAnimationFrame(loop); })();
+window.__SCHEMA_READY__ = true;
+</script>
+</body>
+</html>
