@@ -1,5 +1,118 @@
+#include <WiFi.h>
+#include "settings.h"
+#include "station_id.h"
+#include "leds.h"
+#include "button.h"
+#include "portal.h"
+
+const unsigned long WIFI_TIMEOUT_MS = 20000;
+const unsigned long HUB_TIMEOUT_MS = 3000;
+const unsigned long PORTAL_TIMEOUT_MS = 180000;
+const unsigned long RECONNECT_INTERVAL_MS = 5000;
+
+enum class StationState { Portal, ConnectingWifi, Connected };
+
+StationState state;
+Settings settings;
+bool hasSettings = false;
+String stationId;
+unsigned long stateStartMs = 0;
+unsigned long lastReconnectMs = 0;
+
+void enterState(StationState newState) {
+  state = newState;
+  stateStartMs = millis();
+}
+
+void openPortal(const String &problem) {
+  startPortal("station-" + stationId.substring(6), settings, problem);
+  enterState(StationState::Portal);
+}
+
+void startWifi() {
+  Serial.printf("Joining Wi-Fi %s\n", settings.wifiSsid.c_str());
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(settings.wifiSsid.c_str(), settings.wifiPassword.c_str());
+  enterState(StationState::ConnectingWifi);
+}
+
+bool isHubReachable() {
+  WiFiClient client;
+  bool reachable = client.connect(settings.hubHost.c_str(), settings.hubPort, HUB_TIMEOUT_MS);
+  client.stop();
+  return reachable;
+}
+
+void handleConnectingWifi() {
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("Wi-Fi joined, IP %s\n", WiFi.localIP().toString().c_str());
+    if (isHubReachable()) {
+      Serial.printf("Hub %s:%u reachable\n", settings.hubHost.c_str(), settings.hubPort);
+      enterState(StationState::Connected);
+    } else {
+      Serial.println("Hub unreachable, opening the configuration page");
+      openPortal("Le hub " + settings.hubHost + ":" + settings.hubPort +
+                 " ne répond pas. Vérifiez son adresse et son port.");
+    }
+    return;
+  }
+  if (millis() - stateStartMs >= WIFI_TIMEOUT_MS) {
+    Serial.println("Wi-Fi not joined, opening the configuration page");
+    openPortal("Impossible de rejoindre le Wi-Fi « " + settings.wifiSsid +
+               " ». Vérifiez son nom et son mot de passe.");
+  }
+}
+
+void handlePortalState() {
+  handlePortal();
+  // With known settings, the problem may be temporary (hub restarting): try again later.
+  if (hasSettings && millis() - stateStartMs >= PORTAL_TIMEOUT_MS) {
+    Serial.println("Nobody used the configuration page, restarting to try again");
+    ESP.restart();
+  }
+}
+
+void handleConnected() {
+  if (WiFi.status() == WL_CONNECTED) {
+    return;
+  }
+  if (millis() - lastReconnectMs >= RECONNECT_INTERVAL_MS) {
+    lastReconnectMs = millis();
+    Serial.println("Wi-Fi lost, reconnecting");
+    WiFi.reconnect();
+  }
+}
+
 void setup() {
+  Serial.begin(115200);
+  setupLeds();
+  setupButton();
+  stationId = readStationId();
+  Serial.printf("Station %s\n", stationId.c_str());
+
+  hasSettings = loadSettings(settings);
+  if (hasSettings) {
+    startWifi();
+  } else {
+    Serial.println("No settings stored");
+    openPortal("");
+  }
 }
 
 void loop() {
+  if (handleButton()) {
+    Serial.println("Short press");
+  }
+
+  switch (state) {
+    case StationState::Portal:
+      handlePortalState();
+      break;
+    case StationState::ConnectingWifi:
+      handleConnectingWifi();
+      break;
+    case StationState::Connected:
+      handleConnected();
+      break;
+  }
 }
