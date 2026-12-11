@@ -1,7 +1,6 @@
 #include <Preferences.h>
 
-// BOOT button of the board until the real button is wired, then 13.
-const int BUTTON_PIN = 0;
+const int BUTTON_PIN = 13;
 const int LED_PINS[] = {32, 33, 25, 26, 27, 14};
 const int LED_COUNT = 6;
 const unsigned long DEBOUNCE_MS = 50;
