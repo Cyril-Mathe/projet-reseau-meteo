@@ -22,6 +22,7 @@ unsigned long lastConnectAttemptMs = 0;
 unsigned long lastRequestMs = 0;
 bool identifyOrdered = false;
 bool resetOrdered = false;
+bool intervalChanged = false;
 
 String topic(const char *name) {
   return topicBase + name;
@@ -83,7 +84,11 @@ void applyConfig(JsonDocument &doc) {
   }
   linkSettings->name = doc["name"].as<String>();
   linkSettings->location = doc["location"].as<String>();
-  linkSettings->intervalS = interval.as<int>();
+  uint32_t newIntervalS = interval.as<int>();
+  if (newIntervalS != linkSettings->intervalS) {
+    intervalChanged = true;
+  }
+  linkSettings->intervalS = newIntervalS;
   saveSettings(*linkSettings);
   Serial.printf("Config applied: %s, %s, %u s\n", linkSettings->name.c_str(),
                 linkSettings->location.c_str(), linkSettings->intervalS);
@@ -190,4 +195,22 @@ void announceOfflineAndDisconnect() {
     mqtt.publish(topic("availability").c_str(), OFFLINE_MESSAGE, true);
     mqtt.disconnect();
   }
+}
+
+bool takeIntervalChange() {
+  bool changed = intervalChanged;
+  intervalChanged = false;
+  return changed;
+}
+
+void publishMeasurement(const Reading &reading, const String &timestamp) {
+  JsonDocument doc;
+  // Written as text with one decimal so 21.4 never becomes 21.399999.
+  doc["temperature_c"] = serialized(String(reading.temperatureC, 1));
+  doc["humidity_pct"] = serialized(String(reading.humidityPct, 1));
+  doc["timestamp"] = timestamp;
+  char payload[200];
+  serializeJson(doc, payload, sizeof payload);
+  mqtt.publish(topic("measurements").c_str(), payload);
+  Serial.printf("Measurement sent: %s\n", payload);
 }

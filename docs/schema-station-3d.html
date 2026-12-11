@@ -72,7 +72,7 @@
 /* ===== SCHEMA : seule partie à remplacer (format : references/format.md du skill) ===== */
 window.SCHEMA = {
   titre: "Station réseau météo",
-  description: "Freenove ESP32 WROVER, DHT11 (DATA sur GPIO4), 6 LED avec 470 Ω (température : GPIO32, 33, 25 ; humidité : GPIO26, 27, 14), bouton sur GPIO13 vers la masse (INPUT_PULLUP).",
+  description: "Freenove ESP32 WROVER, DHT22 (DATA sur GPIO4), 6 LED avec 470 Ω (température : GPIO32, 33, 25 ; humidité : GPIO26, 27, 14), bouton sur GPIO13 vers la masse (INPUT_PULLUP).",
   pieces: [
     { id: "esp", type: "board", at: [-120, 0], label: "Freenove ESP32 WROVER",
       left:  ["5V", "5V.2", "3V3", "3V3.2", "D13", "GND", "D12", "D14", "D27", "D26", "D25", "D33", "D32", "D35", "D34", "VN", "VP", "EN", "3V3.3"],
@@ -92,7 +92,7 @@ window.SCHEMA = {
     { id: "r6", type: "resistor", value: "470", at: "bb.c37" },
     { id: "l6", type: "led", color: "rouge", at: "bb.e41", label: "H rouge" },
     { id: "bp", type: "button", at: "bb.e46", label: "Bouton" },
-    { id: "dht", type: "dht11", at: "bb.f54", label: "DHT11" },
+    { id: "dht", type: "dht22", at: "bb.f54", label: "DHT22" },
     { id: "rp", type: "resistor", value: "10k", at: "bb.i51" }
   ],
   fils: [
@@ -113,10 +113,10 @@ window.SCHEMA = {
     { de: "bb.a42", vers: "bb.T-42" },
     { de: "esp.D13", vers: "bb.a46", couleur: "blanc", note: "bouton" },
     { de: "bb.a48", vers: "bb.T-48" },
-    { de: "bb.j54", vers: "bb.B+54", note: "VCC du DHT11" },
-    { de: "esp.D4", vers: "bb.g55", couleur: "jaune", note: "DATA du DHT11" },
+    { de: "bb.j54", vers: "bb.B+54", note: "VCC du DHT22" },
+    { de: "esp.D4", vers: "bb.g55", couleur: "jaune", note: "DATA du DHT22" },
     { de: "bb.j51", vers: "bb.B+51", note: "pull-up DATA vers 3,3 V" },
-    { de: "bb.j57", vers: "bb.B-57", note: "GND du DHT11" }
+    { de: "bb.j57", vers: "bb.B-57", note: "GND du DHT22" }
   ],
   notes: [
     "Carte Freenove ESP32 WROVER : GPIO16 et 17 sont pris par la PSRAM, ils ne sortent pas sur les broches.",
@@ -124,7 +124,7 @@ window.SCHEMA = {
     "470 Ω : environ 2,8 mA dans une LED rouge. Une LED bleue ou verte peut être très faible : si besoin, passer sa résistance à 100 ou 220 Ω.",
     "Anode (patte longue) côté résistance, cathode vers le rail −.",
     "Pas de résistance sur le bouton : INPUT_PULLUP active celle de l'ESP32.",
-    "Pull-up 10 kΩ entre DATA et 3,3 V pour un DHT11 nu 4 pattes ; inutile avec un module DHT11 sur carte (3 broches)."
+    "Pull-up 10 kΩ entre DATA et 3,3 V pour un DHT22 nu 4 pattes ; inutile avec un module DHT22 sur carte (3 broches)."
   ]
 };
 /* ===== FIN SCHEMA ===== */

@@ -5,6 +5,8 @@
 #include "button.h"
 #include "portal.h"
 #include "hub_link.h"
+#include "sensor.h"
+#include "clock.h"
 
 const unsigned long WIFI_TIMEOUT_MS = 20000;
 const unsigned long HUB_TIMEOUT_MS = 3000;
@@ -19,6 +21,7 @@ bool hasSettings = false;
 String stationId;
 unsigned long stateStartMs = 0;
 unsigned long lastReconnectMs = 0;
+unsigned long lastScheduledMeasureMs = 0;
 
 void enterState(StationState newState) {
   state = newState;
@@ -49,6 +52,7 @@ void handleConnectingWifi() {
     Serial.printf("Wi-Fi joined, IP %s\n", WiFi.localIP().toString().c_str());
     if (isHubReachable()) {
       Serial.printf("Hub %s:%u reachable\n", settings.hubHost.c_str(), settings.hubPort);
+      startClock(settings.hubHost);
       setupHubLink(stationId, settings);
       enterState(StationState::Connected);
     } else {
@@ -86,6 +90,32 @@ void handleConnected() {
   }
 }
 
+void measure() {
+  Reading reading = readSensor();
+  showBands(reading.valid, reading.temperatureC, reading.humidityPct);
+  if (!reading.valid) {
+    Serial.println("Sensor reading failed, nothing shown or sent");
+    return;
+  }
+  Serial.printf("Reading: %.1f C, %.1f %%\n", reading.temperatureC, reading.humidityPct);
+  bool canPublish = state == StationState::Connected && isHubConnected() &&
+                    currentAdmission() == Admission::Accepted && hasTime();
+  if (canPublish) {
+    publishMeasurement(reading, currentTimestamp());
+  }
+}
+
+void handleScheduledMeasure() {
+  unsigned long now = millis();
+  if (takeIntervalChange()) {
+    lastScheduledMeasureMs = now;
+  }
+  if (now - lastScheduledMeasureMs >= settings.intervalS * 1000UL) {
+    lastScheduledMeasureMs = now;
+    measure();
+  }
+}
+
 void factoryReset() {
   Serial.println("Factory reset: erasing settings and restarting");
   announceOfflineAndDisconnect();
@@ -97,6 +127,7 @@ void setup() {
   Serial.begin(115200);
   setupLeds();
   setupButton();
+  setupSensor();
   stationId = readStationId();
   Serial.printf("Station %s\n", stationId.c_str());
 
@@ -107,12 +138,14 @@ void setup() {
     Serial.println("No settings stored");
     openPortal("");
   }
+  measure();
 }
 
 void loop() {
   ButtonEvent buttonEvent = handleButton();
   if (buttonEvent == ButtonEvent::ShortPress) {
-    Serial.println("Short press");
+    Serial.println("Short press: measuring now");
+    measure();
   }
   if (buttonEvent == ButtonEvent::ResetHold || takeResetOrder()) {
     factoryReset();
@@ -121,6 +154,7 @@ void loop() {
     startIdentify();
   }
   handleIdentify();
+  handleScheduledMeasure();
 
   switch (state) {
     case StationState::Portal:
