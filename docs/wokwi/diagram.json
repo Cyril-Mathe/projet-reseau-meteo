@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "author": "Station réseau météo",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": -120,
+      "left": 240,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_dht",
+      "top": -150,
+      "left": 330,
+      "rotate": 90,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn",
+      "top": 220,
+      "left": 220,
+      "attrs": {
+        "color": "black"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "t_blue",
+      "top": -60,
+      "left": -260,
+      "attrs": {
+        "color": "blue",
+        "label": "GPIO32"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_t_blue",
+      "top": 10,
+      "left": -280,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "t_green",
+      "top": -60,
+      "left": -210,
+      "attrs": {
+        "color": "green",
+        "label": "GPIO33"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_t_green",
+      "top": 10,
+      "left": -230,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "t_red",
+      "top": -60,
+      "left": -160,
+      "attrs": {
+        "color": "red",
+        "label": "GPIO25"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_t_red",
+      "top": 10,
+      "left": -180,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "h_blue",
+      "top": 110,
+      "left": -260,
+      "attrs": {
+        "color": "blue",
+        "label": "GPIO26"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_h_blue",
+      "top": 180,
+      "left": -280,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "h_green",
+      "top": 110,
+      "left": -210,
+      "attrs": {
+        "color": "green",
+        "label": "GPIO27"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_h_green",
+      "top": 180,
+      "left": -230,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "h_red",
+      "top": 110,
+      "left": -160,
+      "attrs": {
+        "color": "red",
+        "label": "GPIO14"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_h_red",
+      "top": 180,
+      "left": -180,
+      "rotate": 90,
+      "attrs": {
+        "value": "470"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "dht:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "dht:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "dht:SDA",
+      "esp:4",
+      "green",
+      []
+    ],
+    [
+      "r_dht:1",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "r_dht:2",
+      "dht:SDA",
+      "green",
+      []
+    ],
+    [
+      "btn:1.l",
+      "esp:13",
+      "yellow",
+      []
+    ],
+    [
+      "btn:2.l",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:32",
+      "r_t_blue:1",
+      "blue",
+      []
+    ],
+    [
+      "r_t_blue:2",
+      "t_blue:A",
+      "blue",
+      []
+    ],
+    [
+      "t_blue:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:33",
+      "r_t_green:1",
+      "green",
+      []
+    ],
+    [
+      "r_t_green:2",
+      "t_green:A",
+      "green",
+      []
+    ],
+    [
+      "t_green:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:25",
+      "r_t_red:1",
+      "red",
+      []
+    ],
+    [
+      "r_t_red:2",
+      "t_red:A",
+      "red",
+      []
+    ],
+    [
+      "t_red:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:26",
+      "r_h_blue:1",
+      "blue",
+      []
+    ],
+    [
+      "r_h_blue:2",
+      "h_blue:A",
+      "blue",
+      []
+    ],
+    [
+      "h_blue:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:27",
+      "r_h_green:1",
+      "green",
+      []
+    ],
+    [
+      "r_h_green:2",
+      "h_green:A",
+      "green",
+      []
+    ],
+    [
+      "h_green:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:14",
+      "r_h_red:1",
+      "red",
+      []
+    ],
+    [
+      "r_h_red:2",
+      "h_red:A",
+      "red",
+      []
+    ],
+    [
+      "h_red:C",
+      "esp:GND.1",
+      "black",
+      []
+    ]
+  ],
+  "dependencies": {}
+}
