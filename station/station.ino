@@ -142,6 +142,8 @@ void updateLeds() {
   handleLeds();
 }
 
+void runSelfTests();
+
 void factoryReset() {
   Serial.println("Factory reset: erasing settings and restarting");
   announceOfflineAndDisconnect();
@@ -154,6 +156,11 @@ void setup() {
   setupLeds();
   setupButton();
   setupSensor();
+#ifdef SELF_TEST
+  runSelfTests();
+  while (true) {
+  }
+#endif
   stationId = readStationId();
   Serial.printf("Station %s\n", stationId.c_str());
 

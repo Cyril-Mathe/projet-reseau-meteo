@@ -87,6 +87,16 @@ Seule une station acceptée et à l'heure (NTP via le hub) publie ses mesures, t
 
 ## Tests faits sur la carte
 
+Tests automatiques : `station/self_test.cpp`, compilé seulement avec l'option `SELF_TEST`. Ils tournent sur la carte et écrivent `PASS` ou `FAIL` sur le moniteur série (115200 bauds). La configuration enregistrée est remise en place à la fin.
+
+```
+arduino-cli compile -u -p COM4 -b esp32:esp32:esp32wrover --build-property "compiler.cpp.extra_flags=-DSELF_TEST" station
+```
+
+Ils couvrent les limites des tranches (14,9 / 15,0 / 24,9 / 25,0 °C et 40 / 60 %), le formulaire rempli avec n'importe quoi, chaque décision d'admission, la config du hub (intervalles 4 et 4000 refusés), les ordres `identify`, `reset` et inconnu, et une coupure de courant au milieu de l'enregistrement. Dernier passage : 43 réussis, 0 échec.
+
+Tests à la main :
+
 - Mémoire flash : la configuration survit au redémarrage.
 - Formulaire : mot de passe de 7 caractères refusé ; Wi-Fi inexistant et hub injoignable rouvrent la page avec le message.
 - Remise à zéro : appui lâché avant 5 s annulé, appui de 5 s efface une seule fois.
