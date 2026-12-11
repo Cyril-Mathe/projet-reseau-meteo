@@ -92,7 +92,7 @@ void handleConnected() {
 
 void measure() {
   Reading reading = readSensor();
-  showBands(reading.valid, reading.temperatureC, reading.humidityPct);
+  setBands(reading.valid, reading.temperatureC, reading.humidityPct);
   if (!reading.valid) {
     Serial.println("Sensor reading failed, nothing shown or sent");
     return;
@@ -114,6 +114,32 @@ void handleScheduledMeasure() {
     lastScheduledMeasureMs = now;
     measure();
   }
+}
+
+LedMode ledModeForState() {
+  if (state == StationState::Portal) {
+    return LedMode::Chase;
+  }
+  if (state == StationState::ConnectingWifi || !isHubConnected()) {
+    return LedMode::AllBlink;
+  }
+  switch (currentAdmission()) {
+    case Admission::Accepted:
+      return LedMode::BandsSteady;
+    case Admission::Pending:
+      return LedMode::BandsBlink;
+    default:
+      return LedMode::BandsFlash;
+  }
+}
+
+void updateLeds() {
+  // While the button is held, the LEDs show the reset progress instead.
+  if (isButtonDown()) {
+    return;
+  }
+  setLedMode(ledModeForState());
+  handleLeds();
 }
 
 void factoryReset() {
@@ -153,7 +179,7 @@ void loop() {
   if (takeIdentifyOrder()) {
     startIdentify();
   }
-  handleIdentify();
+  updateLeds();
   handleScheduledMeasure();
 
   switch (state) {

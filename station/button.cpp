@@ -47,7 +47,6 @@ ButtonEvent handleButton() {
 
   if (!pressed && buttonDown) {
     buttonDown = false;
-    turnOffAllLeds();
     return now - pressStartMs < SHORT_PRESS_MAX_MS ? ButtonEvent::ShortPress : ButtonEvent::None;
   }
 
@@ -59,4 +58,8 @@ ButtonEvent handleButton() {
     }
   }
   return ButtonEvent::None;
+}
+
+bool isButtonDown() {
+  return buttonDown;
 }

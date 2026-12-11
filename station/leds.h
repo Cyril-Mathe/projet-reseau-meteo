@@ -1,8 +1,10 @@
 #pragma once
 
+enum class LedMode { Chase, AllBlink, BandsBlink, BandsSteady, BandsFlash };
+
 void setupLeds();
-void turnOffAllLeds();
 void showResetProgress(int ledsOn);
+void setBands(bool valid, float temperatureC, float humidityPct);
+void setLedMode(LedMode mode);
 void startIdentify();
-void handleIdentify();
-void showBands(bool valid, float temperatureC, float humidityPct);
+void handleLeds();
